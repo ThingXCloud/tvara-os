@@ -1,0 +1,10 @@
+{
+  "KPlugin": {
+    "Id": "Tvara",
+    "Name": "Tvara",
+    "License": "CC-BY-SA-4.0",
+    "Authors": [
+      { "Name": "THINGXCLOUD TECHNOLOGIES Ltd" }
+    ]
+  }
+}

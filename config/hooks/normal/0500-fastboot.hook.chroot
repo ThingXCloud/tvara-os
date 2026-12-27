@@ -1,0 +1,33 @@
+#!/bin/sh
+# Boot-time tuning applied inside the image at build time.
+set -e
+
+# Do not block boot waiting for the network.
+systemctl disable NetworkManager-wait-online.service 2>/dev/null || true
+systemctl mask systemd-networkd-wait-online.service 2>/dev/null || true
+
+# Services a developer desktop rarely needs at boot.
+for unit in ModemManager.service apt-daily.timer apt-daily-upgrade.timer man-db.timer; do
+  systemctl disable "$unit" 2>/dev/null || true
+done
+
+# Faster initramfs decompression. Keep MODULES=most here: the live ISO must
+# boot on any hardware. MODULES=dep is only safe on an installed system.
+if [ -f /etc/initramfs-tools/initramfs.conf ]; then
+  sed -i 's/^COMPRESS=.*/COMPRESS=zstd/' /etc/initramfs-tools/initramfs.conf
+fi
+
+# Shorter shutdown and unit start timeouts.
+mkdir -p /etc/systemd/system.conf.d
+cat > /etc/systemd/system.conf.d/10-tvara-timeouts.conf <<'EOF'
+[Manager]
+DefaultTimeoutStartSec=15s
+DefaultTimeoutStopSec=10s
+EOF
+
+# Keep the journal small.
+mkdir -p /etc/systemd/journald.conf.d
+cat > /etc/systemd/journald.conf.d/10-tvara.conf <<'EOF'
+[Journal]
+SystemMaxUse=200M
+EOF

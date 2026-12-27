@@ -1,0 +1,27 @@
+# Base developer tooling. Language toolchains belong in containers
+# (podman / distrobox), not in the base image.
+git
+build-essential
+curl
+wget
+ca-certificates
+gnupg
+openssh-client
+zsh
+tmux
+vim
+jq
+htop
+ripgrep
+fd-find
+fzf
+direnv
+python3-venv
+python3-pip
+pipx
+
+# Containers and sandboxed apps
+podman
+distrobox
+flatpak
+plasma-discover-backend-flatpak

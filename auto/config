@@ -1,0 +1,19 @@
+#!/bin/sh
+# live-build configuration for Tvara OS. Run via ./build.sh (or `lb config`).
+set -e
+
+VERSION="${TVARA_VERSION:-0.1}"
+
+lb config noauto \
+  --distribution trixie \
+  --archive-areas "main contrib non-free-firmware" \
+  --backports true \
+  --binary-images iso-hybrid \
+  --debian-installer none \
+  --firmware-chroot true \
+  --iso-application "Tvara OS" \
+  --iso-publisher "THINGXCLOUD TECHNOLOGIES Ltd; https://thingx.cloud" \
+  --iso-volume "TVARA_${VERSION}" \
+  --image-name "tvara-os-${VERSION}" \
+  --bootappend-live "boot=live components quiet username=tvara hostname=tvara" \
+  "${@}"

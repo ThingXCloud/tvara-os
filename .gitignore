@@ -1,0 +1,20 @@
+# live-build output
+/.build/
+/binary/
+/cache/
+/chroot/
+/chroot.*
+/binary.*
+/config/binary
+/config/bootstrap
+/config/chroot
+/config/common
+/config/source
+/local/
+*.iso
+*.zsync
+*.contents
+*.files
+*.packages
+build.log
+SHA256SUMS

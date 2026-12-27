@@ -1,0 +1,30 @@
+#!/bin/sh
+# Rebrand the system as Tvara OS while staying a thin layer over Debian.
+set -e
+
+VERSION="0.1"
+
+# base-files owns /usr/lib/os-release; divert it so Debian updates do not
+# overwrite ours. VERSION_CODENAME stays "trixie" so third-party APT repo
+# scripts that read it keep working.
+dpkg-divert --quiet --add --rename --divert /usr/lib/os-release.debian /usr/lib/os-release
+cat > /usr/lib/os-release <<EOF
+PRETTY_NAME="Tvara OS ${VERSION}"
+NAME="Tvara OS"
+ID=tvara
+ID_LIKE=debian
+VERSION_ID="${VERSION}"
+VERSION="${VERSION}"
+VERSION_CODENAME=trixie
+HOME_URL="https://thingx.cloud"
+VENDOR_NAME="THINGXCLOUD TECHNOLOGIES Ltd"
+VENDOR_URL="https://thingx.cloud"
+LOGO=tvara
+EOF
+
+echo "Tvara OS ${VERSION} \\n \\l" > /etc/issue
+echo "Tvara OS ${VERSION}" > /etc/issue.net
+
+# Flathub for sandboxed desktop apps.
+flatpak remote-add --if-not-exists --system flathub \
+  https://dl.flathub.org/repo/flathub.flatpakrepo 2>/dev/null || true

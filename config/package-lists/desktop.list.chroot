@@ -1,0 +1,30 @@
+# KDE Plasma 6, minimal set (no full KDE application suite)
+kde-plasma-desktop
+sddm
+plasma-nm
+plasma-pa
+konsole
+dolphin
+ark
+kde-spectacle
+firefox-esr
+pipewire-audio
+
+# Fonts
+fonts-inter
+fonts-jetbrains-mono
+fonts-noto-color-emoji
+
+# Hardware support
+firmware-linux-free
+firmware-iwlwifi
+firmware-realtek
+firmware-misc-nonfree
+
+# Fast-boot helpers
+systemd-zram-generator
+zstd
+
+# Installer
+calamares
+calamares-settings-debian
