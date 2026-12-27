@@ -1,40 +1,79 @@
 name: Build ISO
 
+# Builds the live ISO. Runs on demand, weekly (to catch Debian changes that
+# break the build), and is reused by the release workflow.
 on:
   workflow_dispatch:
-  push:
-    tags: ["v*"]
+    inputs:
+      version:
+        description: "Version string for the ISO"
+        required: false
+        default: "0.1-dev"
+        type: string
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+  schedule:
+    - cron: "17 3 * * 1"
 
 permissions:
   contents: read
 
+concurrency:
+  group: build-iso-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
-    container:
-      image: debian:trixie
-      options: --privileged
+    timeout-minutes: 150
+    env:
+      TVARA_VERSION: ${{ inputs.version || '0.1-dev' }}
     steps:
-      - name: Install build dependencies
-        run: |
-          apt-get update
-          apt-get install -y --no-install-recommends \
-            live-build git ca-certificates sudo xorriso squashfs-tools \
-            grub-pc-bin grub-efi-amd64-bin mtools dosfstools
-
       - uses: actions/checkout@v4
 
-      - name: Build
-        run: ./build.sh
+      - name: Free disk space on the runner
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL
+          sudo docker image prune --all --force
+          df -h /
+
+      - name: Build ISO in a Debian trixie container
+        run: |
+          docker run --rm --privileged \
+            -e TVARA_VERSION \
+            -v "$PWD":/work -w /work \
+            debian:trixie bash -euo pipefail -c '
+              apt-get update
+              apt-get install -y --no-install-recommends \
+                live-build ca-certificates xorriso squashfs-tools mtools dosfstools \
+                grub-pc-bin grub-efi-amd64-bin cpio
+              ./build.sh
+            '
 
       - name: Checksum
-        run: sha256sum *.iso > SHA256SUMS
+        run: |
+          sudo chown "$(id -u):$(id -g)" ./*.iso
+          sha256sum ./*.iso | tee SHA256SUMS
+          ls -lh ./*.iso
 
-      - uses: actions/upload-artifact@v4
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Upload ISO
+        uses: actions/upload-artifact@v4
         with:
           name: tvara-os-iso
           path: |
             *.iso
             SHA256SUMS
-          retention-days: 14
+          compression-level: 0
+          retention-days: 7

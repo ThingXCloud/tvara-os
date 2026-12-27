@@ -15,8 +15,20 @@ command -v lb >/dev/null 2>&1 || {
 cd "$(dirname "$0")"
 chmod +x auto/config config/hooks/normal/*.hook.chroot
 
+# Version is passed to auto/config via the environment and to the branding
+# hook via a file in the image.
+TVARA_VERSION="${TVARA_VERSION:-0.1}"
+TVARA_VERSION="${TVARA_VERSION#v}"
+export TVARA_VERSION
+printf '%s\n' "$TVARA_VERSION" > config/includes.chroot/etc/tvara-release
+
 lb clean
 lb config
-lb build 2>&1 | tee build.log
+# Plain sh has no pipefail, so carry the build's exit status past tee.
+status_file=$(mktemp)
+{ lb build 2>&1; echo $? > "$status_file"; } | tee build.log
+status=$(cat "$status_file")
+rm -f "$status_file"
+[ "$status" -eq 0 ] || { echo "lb build failed (exit $status); see build.log" >&2; exit "$status"; }
 
 ls -lh ./*.iso

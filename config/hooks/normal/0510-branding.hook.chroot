@@ -2,7 +2,7 @@
 # Rebrand the system as Tvara OS while staying a thin layer over Debian.
 set -e
 
-VERSION="0.1"
+VERSION="$(cat /etc/tvara-release 2>/dev/null || echo 0.1)"
 
 # base-files owns /usr/lib/os-release; divert it so Debian updates do not
 # overwrite ours. VERSION_CODENAME stays "trixie" so third-party APT repo
@@ -22,7 +22,7 @@ VENDOR_URL="https://thingx.cloud"
 LOGO=tvara
 EOF
 
-echo "Tvara OS ${VERSION} \\n \\l" > /etc/issue
+printf '%s\n' "Tvara OS ${VERSION} \\n \\l" > /etc/issue
 echo "Tvara OS ${VERSION}" > /etc/issue.net
 
 # Flathub for sandboxed desktop apps.

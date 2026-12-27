@@ -18,3 +18,4 @@
 *.packages
 build.log
 SHA256SUMS
+/config/includes.chroot/etc/tvara-release

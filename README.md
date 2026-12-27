@@ -27,7 +27,7 @@ On a Debian 13 machine or VM (the ISO matches the host architecture):
 
 ```bash
 sudo apt install live-build
-git clone https://github.com/<your-org>/tvara-os.git
+git clone https://github.com/ThingXCloud/tvara-os.git
 cd tvara-os
 ./build.sh
 ```
@@ -41,6 +41,14 @@ qemu-system-x86_64 -enable-kvm -m 4G -smp 4 -bios /usr/share/ovmf/OVMF.fd \
 
 Measure boot time inside the VM with `systemd-analyze` and `systemd-analyze blame`.
 
+## Pipelines
+
+| Workflow | Trigger | What it does |
+|---|---|---|
+| `ci.yml` | Every push to `main` and every pull request | ShellCheck, actionlint, checks that every listed package exists on trixie, and that `lb config` generates |
+| `build-iso.yml` | Manual run, weekly schedule | Builds the ISO and uploads it with `SHA256SUMS` as a workflow artifact |
+| `release.yml` | Tag push, e.g. `git tag v0.1.0 && git push --tags` | Builds the ISO and publishes a GitHub Release (ISOs over 2 GiB are split into parts) |
+
 ## Repository layout
 
 ```text
@@ -52,7 +60,8 @@ config/includes.chroot/         files copied into the image
 branding/                       logo, wordmark, wallpaper (SVG + PNG)
 tools/gen_art.py                regenerates everything in branding/
 docs/ARCHITECTURE.md            decisions and roadmap
-.github/workflows/build-iso.yml CI build on tag or manual trigger
+tools/check-packages.sh         CI check that package lists resolve
+.github/workflows/              CI, ISO build and release pipelines
 ```
 
 ## Licence

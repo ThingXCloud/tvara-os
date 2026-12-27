@@ -1,0 +1,59 @@
+name: Release
+
+# Push a tag like v0.1.0 to build the ISO and publish a GitHub Release.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    uses: ./.github/workflows/build-iso.yml
+    with:
+      version: ${{ github.ref_name }}
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: tvara-os-iso
+
+      - name: Verify checksum
+        run: sha256sum -c SHA256SUMS
+
+      # GitHub release assets are limited to 2 GiB per file, so larger ISOs
+      # are published in parts.
+      - name: Split ISO if over the release asset limit
+        run: |
+          for iso in *.iso; do
+            size=$(stat -c %s "$iso")
+            if [ "$size" -gt 2000000000 ]; then
+              split -b 1900M -d "$iso" "$iso.part"
+              rm "$iso"
+              {
+                echo "The ISO is published in parts because of the 2 GiB asset limit. Reassemble with:"
+                echo
+                echo '```bash'
+                echo "cat $iso.part* > $iso && sha256sum -c SHA256SUMS"
+                echo '```'
+              } >> NOTES.md
+            fi
+          done
+          touch NOTES.md
+          ls -lh
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -- "$TAG" --repo "$GITHUB_REPOSITORY" --title "Tvara OS $TAG" \
+            --notes-file NOTES.md --generate-notes
+          case "$TAG" in v0.*|*-*) set -- "$@" --prerelease ;; esac
+          gh release create "$@" ./*.iso* SHA256SUMS
