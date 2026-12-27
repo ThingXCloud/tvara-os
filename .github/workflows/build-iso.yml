@@ -10,6 +10,11 @@ on:
         required: false
         default: "0.1-dev"
         type: string
+      bundle_proprietary_browsers:
+        description: "Put Chrome and Edge in the ISO (check their licences first)"
+        required: false
+        default: false
+        type: boolean
   workflow_call:
     inputs:
       version:
@@ -31,6 +36,7 @@ jobs:
     timeout-minutes: 150
     env:
       TVARA_VERSION: ${{ inputs.version || '0.1-dev' }}
+      TVARA_BUNDLE_PROPRIETARY_BROWSERS: ${{ inputs.bundle_proprietary_browsers == true && '1' || '0' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -43,7 +49,7 @@ jobs:
       - name: Build ISO in a Debian trixie container
         run: |
           docker run --rm --privileged \
-            -e TVARA_VERSION \
+            -e TVARA_VERSION -e TVARA_BUNDLE_PROPRIETARY_BROWSERS \
             -v "$PWD":/work -w /work \
             debian:trixie bash -euo pipefail -c '
               apt-get update

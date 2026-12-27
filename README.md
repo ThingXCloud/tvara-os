@@ -21,6 +21,14 @@ Published by **THINGXCLOUD TECHNOLOGIES Ltd** · <https://thingx.cloud>
 | Clean base, containerised toolchains | Git, Podman, Distrobox and Flatpak in the base. Language SDKs live in containers. |
 | Reproducible | The whole OS is defined in this repo and built by `live-build`. |
 
+## What's included
+
+- **GPU drivers:** AMD and Intel (Mesa), NVIDIA (proprietary 550 series via DKMS), plus CPU microcode and Wi-Fi, Bluetooth and audio firmware.
+- **Browsers:** Firefox Developer Edition and Brave in the ISO. Google Chrome and Microsoft Edge install automatically on first boot of the installed system.
+- **Dev tools:** Git, build tools, Podman, Distrobox, Flatpak.
+
+Details and known limitations (Secure Boot with NVIDIA, very new GPUs) are in `docs/ARCHITECTURE.md`.
+
 ## Build
 
 On a Debian 13 machine or VM (the ISO matches the host architecture):

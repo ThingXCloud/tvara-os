@@ -6,7 +6,7 @@ VERSION="${TVARA_VERSION:-0.1}"
 
 lb config noauto \
   --distribution trixie \
-  --archive-areas "main contrib non-free-firmware" \
+  --archive-areas "main contrib non-free non-free-firmware" \
   --backports true \
   --binary-images iso-hybrid \
   --debian-installer none \

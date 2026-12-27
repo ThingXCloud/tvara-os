@@ -1,0 +1,105 @@
+#!/bin/sh
+# Install browsers from their vendors' official APT repositories, so they
+# keep receiving updates through apt.
+#
+# Usage: install-browsers [--wait-online] <firefox-dev|brave|chrome|edge>...
+#
+# Used at image build time (hook 0520) and by the first-boot service.
+set -eu
+
+KEYRINGS=/usr/share/keyrings
+SOURCES=/etc/apt/sources.list.d
+ARCH=$(dpkg --print-architecture)
+export DEBIAN_FRONTEND=noninteractive
+
+fetch() {
+  curl -fsSL --retry 3 --proto '=https' --tlsv1.2 "$1"
+}
+
+# write_source <name> <uri> <suite> <components> <keyring-file>
+write_source() {
+  cat > "$SOURCES/$1.sources" <<EOF
+Types: deb
+URIs: $2
+Suites: $3
+Components: $4
+Architectures: $ARCH
+Signed-By: $5
+EOF
+}
+
+wait_online() {
+  i=0
+  while [ "$i" -lt 60 ]; do
+    if fetch https://deb.debian.org/debian/dists/trixie/Release >/dev/null 2>&1; then
+      return 0
+    fi
+    i=$((i + 1))
+    sleep 10
+  done
+  echo "install-browsers: no network after 10 minutes" >&2
+  return 1
+}
+
+if [ "${1:-}" = "--wait-online" ]; then
+  shift
+  wait_online
+fi
+
+pkgs=""
+for browser in "$@"; do
+  case "$browser" in
+    firefox-dev)
+      fetch https://packages.mozilla.org/apt/repo-signing-key.gpg > "$KEYRINGS/packages.mozilla.org.asc"
+      write_source mozilla https://packages.mozilla.org/apt mozilla main "$KEYRINGS/packages.mozilla.org.asc"
+      cat > /etc/apt/preferences.d/mozilla <<'EOF'
+Package: *
+Pin: origin packages.mozilla.org
+Pin-Priority: 1000
+EOF
+      pkgs="$pkgs firefox-devedition"
+      ;;
+    brave)
+      fetch https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg > "$KEYRINGS/brave-browser-archive-keyring.gpg"
+      write_source brave-browser https://brave-browser-apt-release.s3.brave.com stable main "$KEYRINGS/brave-browser-archive-keyring.gpg"
+      pkgs="$pkgs brave-browser"
+      ;;
+    chrome)
+      if [ "$ARCH" != amd64 ]; then
+        echo "install-browsers: Google Chrome is amd64 only, skipping" >&2
+        continue
+      fi
+      fetch https://dl.google.com/linux/linux_signing_key.pub > "$KEYRINGS/google-linux.asc"
+      write_source tvara-google-chrome https://dl.google.com/linux/chrome/deb stable main "$KEYRINGS/google-linux.asc"
+      pkgs="$pkgs google-chrome-stable"
+      ;;
+    edge)
+      if [ "$ARCH" != amd64 ]; then
+        echo "install-browsers: Microsoft Edge is amd64 only, skipping" >&2
+        continue
+      fi
+      fetch https://packages.microsoft.com/keys/microsoft.asc > "$KEYRINGS/microsoft.asc"
+      write_source tvara-microsoft-edge https://packages.microsoft.com/repos/edge stable main "$KEYRINGS/microsoft.asc"
+      pkgs="$pkgs microsoft-edge-stable"
+      ;;
+    *)
+      echo "install-browsers: unknown browser '$browser'" >&2
+      exit 2
+      ;;
+  esac
+done
+
+[ -n "$pkgs" ] || exit 0
+
+apt-get -o DPkg::Lock::Timeout=600 update
+# shellcheck disable=SC2086
+apt-get -o DPkg::Lock::Timeout=600 install -y --no-install-recommends $pkgs
+
+# Chrome and Edge register their own APT source on install. Drop ours when
+# theirs is present, so the repository is not configured twice.
+if ls "$SOURCES"/google-chrome*.list "$SOURCES"/google-chrome*.sources >/dev/null 2>&1; then
+  rm -f "$SOURCES/tvara-google-chrome.sources"
+fi
+if ls "$SOURCES"/microsoft-edge*.list "$SOURCES"/microsoft-edge*.sources >/dev/null 2>&1; then
+  rm -f "$SOURCES/tvara-microsoft-edge.sources"
+fi

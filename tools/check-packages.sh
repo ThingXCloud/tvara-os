@@ -7,12 +7,12 @@ cat > /etc/apt/sources.list.d/tvara-check.sources <<'EOF'
 Types: deb
 URIs: http://deb.debian.org/debian
 Suites: trixie trixie-updates trixie-backports
-Components: main contrib non-free-firmware
+Components: main contrib non-free non-free-firmware
 
 Types: deb
 URIs: http://security.debian.org/debian-security
 Suites: trixie-security
-Components: main contrib non-free-firmware
+Components: main contrib non-free non-free-firmware
 EOF
 rm -f /etc/apt/sources.list.d/debian.sources
 

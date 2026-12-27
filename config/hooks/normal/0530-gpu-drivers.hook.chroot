@@ -1,0 +1,26 @@
+#!/bin/sh
+# Make sure the NVIDIA kernel module is built for every kernel in the image,
+# and fail the build if it is not: a missing module would leave NVIDIA
+# machines without accelerated graphics (nouveau is blacklisted by the
+# NVIDIA packages).
+set -e
+
+command -v dkms >/dev/null 2>&1 || exit 0
+
+for dir in /lib/modules/*; do
+  kver=$(basename "$dir")
+  [ -d "/lib/modules/$kver/build" ] || {
+    echo "E: no kernel headers for $kver; cannot build the NVIDIA module" >&2
+    exit 1
+  }
+  dkms autoinstall -k "$kver"
+  if ! find "/lib/modules/$kver" -name 'nvidia*.ko*' | grep -q .; then
+    echo "E: NVIDIA kernel module was not built for $kver" >&2
+    dkms status >&2 || true
+    exit 1
+  fi
+  echo "I: NVIDIA kernel module present for $kver"
+done
+
+dkms status
+update-initramfs -u -k all

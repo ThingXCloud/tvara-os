@@ -1,0 +1,21 @@
+[Unit]
+Description=Tvara OS: install Google Chrome and Microsoft Edge on first boot
+Documentation=https://github.com/ThingXCloud/tvara-os
+# Installed systems only, once, and only when the image did not bundle them.
+ConditionKernelCommandLine=!boot=live
+ConditionPathExists=/etc/tvara/firstboot-browsers
+ConditionPathExists=!/var/lib/tvara/browsers-installed
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/tvara/install-browsers --wait-online chrome edge
+ExecStartPost=/bin/sh -c 'mkdir -p /var/lib/tvara && touch /var/lib/tvara/browsers-installed'
+Restart=on-failure
+RestartSec=300
+Nice=10
+IOSchedulingClass=idle
+
+[Install]
+WantedBy=multi-user.target

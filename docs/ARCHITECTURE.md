@@ -27,6 +27,48 @@ in v0.1.
 | ADR-005 | Toolchains in Podman / Distrobox | Base stays small and stable; projects pin their own SDK versions | Slight learning curve for container-based dev |
 | ADR-006 | No own APT repo in v0.1 | No signing or hosting burden; no security-update lag | Branding and config cannot be updated after install until a `tvara-*` package repo exists |
 
+## Hardware support
+
+| Hardware | What ships | Notes |
+|---|---|---|
+| AMD GPUs | Mesa (OpenGL, Vulkan, VA-API) + `firmware-amd-graphics` | Open-source, in-kernel driver. Cards newer than the trixie 6.12 kernel (for example Radeon RX 9000) need a backports kernel, which is not enabled yet. |
+| Intel GPUs | Mesa + `intel-media-va-driver` / `i965-va-driver` + firmware | Open-source, in-kernel driver. |
+| NVIDIA GPUs | Proprietary `nvidia-driver` (550 series) built with DKMS at image build time | See limitations below. |
+| CPUs | `amd64-microcode`, `intel-microcode` | |
+| Wi-Fi, Bluetooth, audio | Debian `firmware-*` packages, `firmware-sof-signed`, `bluez` | |
+
+NVIDIA limitations, by design of the proprietary driver:
+
+- **Secure Boot:** the DKMS-built module is not signed with a key the firmware
+  trusts, so with Secure Boot on it will not load until the user enrols a
+  Machine Owner Key. Until then the machine runs on a basic framebuffer,
+  because the NVIDIA packages blacklist the open `nouveau` driver.
+- **Older cards:** GPUs dropped from the 550 series are not supported by this
+  image and also fall back to a basic framebuffer.
+- **Size:** the driver adds several hundred MB to every image, including on
+  machines without an NVIDIA card. A separate NVIDIA edition is the usual
+  alternative.
+
+The archive area `non-free` is enabled for the NVIDIA driver.
+
+## Browsers
+
+| Browser | How it ships | Updates |
+|---|---|---|
+| Firefox Developer Edition | In the ISO, from Mozilla's APT repo | apt |
+| Brave | In the ISO, from Brave's APT repo | apt |
+| Google Chrome | Downloaded from Google on first boot of the installed system | apt (Google repo) |
+| Microsoft Edge | Downloaded from Microsoft on first boot of the installed system | apt (Microsoft repo) |
+
+Chrome and Edge are proprietary and their licence terms restrict
+redistribution, so the default build does not place them in the ISO. The
+`tvara-browsers-firstboot.service` unit installs them once the installed
+system is online. `TVARA_BUNDLE_PROPRIETARY_BROWSERS=1` bundles them instead;
+use it only for private images or after confirming redistribution rights.
+
+Vendor signing keys are fetched over HTTPS at build time and are not yet
+pinned by fingerprint; that is a hardening item.
+
 ## Fast-boot measures
 
 | Measure | Where |
@@ -55,3 +97,8 @@ in v0.1.
 4. `tvara-*` meta-packages in a signed APT repository, so installed systems
    receive branding and config updates.
 5. Signed releases and a download page.
+6. Optional backports kernel build for very new hardware, checked against the
+   NVIDIA DKMS module.
+7. Confirm the installed system keeps `non-free` in its APT sources after
+   Calamares, so the NVIDIA driver keeps receiving updates.
+8. Pin vendor APT signing keys by fingerprint.

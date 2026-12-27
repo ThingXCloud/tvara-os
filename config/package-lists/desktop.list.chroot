@@ -1,4 +1,6 @@
-# KDE Plasma 6, minimal set (no full KDE application suite)
+# KDE Plasma 6, minimal set (no full KDE application suite).
+# Browsers are installed by config/hooks/normal/0520-browsers.hook.chroot.
+# Firmware and GPU drivers are in drivers.list.chroot.
 kde-plasma-desktop
 sddm
 plasma-nm
@@ -7,19 +9,12 @@ konsole
 dolphin
 ark
 kde-spectacle
-firefox-esr
 pipewire-audio
 
 # Fonts
 fonts-inter
 fonts-jetbrains-mono
 fonts-noto-color-emoji
-
-# Hardware support
-firmware-linux-free
-firmware-iwlwifi
-firmware-realtek
-firmware-misc-nonfree
 
 # Fast-boot helpers
 systemd-zram-generator

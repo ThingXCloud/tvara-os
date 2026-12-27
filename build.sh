@@ -22,6 +22,15 @@ TVARA_VERSION="${TVARA_VERSION#v}"
 export TVARA_VERSION
 printf '%s\n' "$TVARA_VERSION" > config/includes.chroot/etc/tvara-release
 
+# Google Chrome and Microsoft Edge are only placed in the ISO on request
+# (their licences restrict redistribution). Default: installed on first boot.
+mkdir -p config/includes.chroot/etc/tvara
+rm -f config/includes.chroot/etc/tvara/bundle-proprietary-browsers
+if [ "${TVARA_BUNDLE_PROPRIETARY_BROWSERS:-0}" = 1 ]; then
+  touch config/includes.chroot/etc/tvara/bundle-proprietary-browsers
+fi
+chmod +x config/includes.chroot/usr/lib/tvara/install-browsers
+
 lb clean
 lb config
 # Plain sh has no pipefail, so carry the build's exit status past tee.
