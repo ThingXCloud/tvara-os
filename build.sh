@@ -35,7 +35,7 @@ lb clean
 lb config
 # Plain sh has no pipefail, so carry the build's exit status past tee.
 status_file=$(mktemp)
-{ lb build 2>&1; echo $? > "$status_file"; } | tee build.log
+{ rc=0; lb build 2>&1 || rc=$?; echo "$rc" > "$status_file"; } | tee build.log
 status=$(cat "$status_file")
 rm -f "$status_file"
 [ "$status" -eq 0 ] || { echo "lb build failed (exit $status); see build.log" >&2; exit "$status"; }

@@ -52,11 +52,9 @@ for browser in "$@"; do
     firefox-dev)
       fetch https://packages.mozilla.org/apt/repo-signing-key.gpg > "$KEYRINGS/packages.mozilla.org.asc"
       write_source mozilla https://packages.mozilla.org/apt mozilla main "$KEYRINGS/packages.mozilla.org.asc"
-      cat > /etc/apt/preferences.d/mozilla <<'EOF'
-Package: *
-Pin: origin packages.mozilla.org
-Pin-Priority: 1000
-EOF
+      # No origin-wide pin: Mozilla's repo also carries firefox-esr, and a
+      # high pin would force a downgrade of Debian's firefox-esr.
+      rm -f /etc/apt/preferences.d/mozilla
       pkgs="$pkgs firefox-devedition"
       ;;
     brave)
