@@ -39,7 +39,7 @@ jobs:
       TVARA_VERSION: ${{ inputs.version || '0.1-dev' }}
       TVARA_BUNDLE_PROPRIETARY: ${{ inputs.bundle_proprietary == true && '1' || '0' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Free disk space on the runner
         run: |
