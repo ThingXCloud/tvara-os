@@ -1,0 +1,59 @@
+name: Smoke test
+
+# Boots a built ISO in a QEMU virtual machine on the runner and checks that it
+# reaches a working desktop. Screenshots and a report are uploaded.
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Build ISO run ID whose ISO should be tested"
+        required: true
+        type: string
+  workflow_call:
+    inputs:
+      run_id:
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  smoke-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: tvara-os-iso
+          path: iso
+          run-id: ${{ inputs.run_id || github.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Verify checksum
+        working-directory: iso
+        run: sha256sum -c SHA256SUMS
+
+      - name: Enable KVM and install QEMU
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends qemu-system-x86 ovmf p7zip-full
+          ls -l /dev/kvm || true
+
+      - name: Boot and check the ISO
+        run: python3 tools/smoke-test.py iso/*.iso smoke-results
+
+      - name: Upload screenshots and report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-test-results
+          path: smoke-results
+          retention-days: 14
