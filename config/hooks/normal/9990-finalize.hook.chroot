@@ -5,9 +5,13 @@ set -e
 
 echo "I: os-release files:"
 ls -l /etc/os-release* /usr/lib/os-release* || true
-if ! grep -q '^NAME="Tvara OS"' /etc/os-release || ! grep -q '^NAME="Tvara OS"' /usr/lib/os-release; then
+final=/etc/os-release
+if [ -e /etc/os-release.debootstrap ] || [ -L /etc/os-release.debootstrap ]; then
+  final=/etc/os-release.debootstrap
+fi
+if ! grep -q '^NAME="Tvara OS"' /usr/lib/os-release || ! grep -q '^NAME="Tvara OS"' "$final"; then
   echo "E: os-release is not branded as Tvara OS" >&2
-  cat /etc/os-release >&2
+  cat "$final" >&2
   exit 1
 fi
 
