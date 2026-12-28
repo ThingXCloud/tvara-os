@@ -4,11 +4,16 @@ set -e
 
 VERSION="$(cat /etc/tvara-release 2>/dev/null || echo 0.1)"
 
-# base-files owns /usr/lib/os-release; divert it so Debian updates do not
-# overwrite ours. VERSION_CODENAME stays "trixie" so third-party APT repo
+# base-files owns both /usr/lib/os-release and the /etc/os-release symlink.
+# Divert both so Debian updates do not overwrite ours, and write a regular
+# file at each path. VERSION_CODENAME stays "trixie" so third-party APT repo
 # scripts that read it keep working.
-dpkg-divert --quiet --add --rename --divert /usr/lib/os-release.debian /usr/lib/os-release
-cat > /usr/lib/os-release <<EOF
+for f in /usr/lib/os-release /etc/os-release; do
+  dpkg-divert --quiet --local --no-rename --add --divert "$f.debian" "$f"
+  if [ -e "$f" ] || [ -L "$f" ]; then
+    mv -f "$f" "$f.debian"
+  fi
+  cat > "$f" <<EOF
 PRETTY_NAME="Tvara OS ${VERSION}"
 NAME="Tvara OS"
 ID=tvara
@@ -21,6 +26,7 @@ VENDOR_NAME="THINGXCLOUD TECHNOLOGIES Ltd"
 VENDOR_URL="https://thingx.cloud"
 LOGO=tvara
 EOF
+done
 
 printf '%s\n' "Tvara OS ${VERSION} \\n \\l" > /etc/issue
 echo "Tvara OS ${VERSION}" > /etc/issue.net

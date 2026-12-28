@@ -1,0 +1,22 @@
+#!/bin/sh
+# Last hook: verify branding and skip first-boot housekeeping that the
+# package installs already did.
+set -e
+
+echo "I: os-release files:"
+ls -l /etc/os-release* /usr/lib/os-release* || true
+if ! grep -q '^NAME="Tvara OS"' /etc/os-release || ! grep -q '^NAME="Tvara OS"' /usr/lib/os-release; then
+  echo "E: os-release is not branded as Tvara OS" >&2
+  cat /etc/os-release >&2
+  exit 1
+fi
+
+# systemd runs ldconfig, hwdb and catalog updates at boot whenever /usr is
+# newer than /etc/.updated. They are already up to date in a freshly built
+# image, so mark them done. This removes several seconds from every live boot
+# and from the first boot after install.
+ldconfig
+if [ -x /usr/lib/systemd/systemd-update-done ]; then
+  /usr/lib/systemd/systemd-update-done || echo "W: systemd-update-done failed; first boot will run update services" >&2
+  ls -l /etc/.updated /var/.updated 2>/dev/null || true
+fi

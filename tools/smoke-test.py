@@ -201,6 +201,10 @@ def phase_checks():
         code, out = ser.run("grep -E '^(NAME|PRETTY_NAME|ID)=' /etc/os-release")
         record("Branded as Tvara OS", 'NAME="Tvara OS"' in out and "ID=tvara" in out, out.replace("\n", " "))
 
+        if "Tvara" not in out:
+            code, out = ser.run("ls -l /etc/os-release* /usr/lib/os-release*; dpkg-divert --list | grep os-release")
+            record("Branding diagnostics", False, out.replace("\n", " | "), required=False)
+
         code, out = ser.run("uname -r")
         record("Kernel", code == 0, out, required=False)
 
@@ -220,7 +224,7 @@ def phase_checks():
         code, out = ser.run("systemd-analyze blame --no-pager | head -12")
         record("Slowest units", code == 0, out.replace("\n", " | "), required=False)
 
-        code, out = ser.run("systemctl --failed --no-legend --no-pager")
+        code, out = ser.run("systemctl --failed --no-legend --no-pager --plain | cut -d' ' -f1")
         record("No failed system services", out.strip() == "", out.replace("\n", " | ") or "none", required=False)
 
         for binary, label, required in (
@@ -266,7 +270,7 @@ def phase_checks():
         nums = [int(x) for x in out.split() if x.isdigit()]
         record("AMD and Intel GPU firmware present", len(nums) == 2 and all(n > 0 for n in nums), f"amdgpu files: {nums[0] if nums else '?'}, i915 files: {nums[1] if len(nums) > 1 else '?'}")
 
-        code, out = ser.run("swapon --show --noheadings; free -m | sed -n 2p")
+        code, out = ser.run("tail -n +2 /proc/swaps; free -m | sed -n 2p")
         record("zram swap active", "zram" in out, out.replace("\n", " | "), required=False)
 
         code, out = ser.run("curl -fsS -o /dev/null -m 20 https://deb.debian.org/debian/dists/trixie/Release && echo online")
