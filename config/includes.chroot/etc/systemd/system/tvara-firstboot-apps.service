@@ -1,0 +1,22 @@
+[Unit]
+Description=Tvara OS: install Chrome, Edge, VS Code and PyCharm on first boot
+Documentation=https://github.com/ThingXCloud/tvara-os
+# Installed systems only, once, and only when the image did not bundle them.
+ConditionKernelCommandLine=!boot=live
+ConditionPathExists=/etc/tvara/firstboot-apps
+ConditionPathExists=!/var/lib/tvara/firstboot-apps-done
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/tvara/install-apps --wait-online chrome edge vscode pycharm
+ExecStartPost=/bin/sh -c 'mkdir -p /var/lib/tvara && touch /var/lib/tvara/firstboot-apps-done'
+Restart=on-failure
+RestartSec=300
+TimeoutStartSec=3600
+Nice=10
+IOSchedulingClass=idle
+
+[Install]
+WantedBy=multi-user.target

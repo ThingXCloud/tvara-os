@@ -1,27 +1,73 @@
-# Base developer tooling. Language toolchains belong in containers
-# (podman / distrobox), not in the base image.
+# Developer tooling from Debian. .NET, PowerShell, Node.js and TypeScript are
+# installed by config/hooks/normal/0525-devtools.hook.chroot. VS Code and
+# PyCharm are handled by /usr/lib/tvara/install-apps.
+
+# Version control
 git
+git-lfs
+gh
+meld
+
+# Build essentials
 build-essential
+cmake
+ninja-build
+pkg-config
+gdb
+strace
+shellcheck
+
+# Shell and editors
+zsh
+tmux
+vim
+bash-completion
+
+# Python
+python3
+python3-dev
+python3-venv
+python3-pip
+python-is-python3
+pipx
+
+# Command-line utilities
 curl
 wget
 ca-certificates
 gnupg
 openssh-client
-zsh
-tmux
-vim
+rsync
 jq
 htop
+btop
+tree
+ncdu
 ripgrep
 fd-find
 fzf
+bat
 direnv
-python3-venv
-python3-pip
-pipx
+unzip
+zip
+7zip
+lsof
+net-tools
+bind9-dnsutils
+httpie
+
+# Data clients
+sqlite3
+postgresql-client
+
+# File transfer
+filezilla
 
 # Containers and sandboxed apps
 podman
 distrobox
+docker.io
+docker-compose
+docker-buildx
 flatpak
 plasma-discover-backend-flatpak

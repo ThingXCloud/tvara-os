@@ -1,5 +1,5 @@
 # KDE Plasma 6, minimal set (no full KDE application suite).
-# Browsers are installed by config/hooks/normal/0520-browsers.hook.chroot.
+# Browsers are installed by config/hooks/normal/0520-apps.hook.chroot.
 # Firmware and GPU drivers are in drivers.list.chroot.
 kde-plasma-desktop
 sddm

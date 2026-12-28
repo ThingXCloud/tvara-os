@@ -10,8 +10,8 @@ on:
         required: false
         default: "0.1-dev"
         type: string
-      bundle_proprietary_browsers:
-        description: "Put Chrome and Edge in the ISO (check their licences first)"
+      bundle_proprietary:
+        description: "Put Chrome, Edge, VS Code and PyCharm in the ISO (check their licences first)"
         required: false
         default: false
         type: boolean
@@ -25,6 +25,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: build-iso-${{ github.ref }}
@@ -36,7 +37,7 @@ jobs:
     timeout-minutes: 150
     env:
       TVARA_VERSION: ${{ inputs.version || '0.1-dev' }}
-      TVARA_BUNDLE_PROPRIETARY_BROWSERS: ${{ inputs.bundle_proprietary_browsers == true && '1' || '0' }}
+      TVARA_BUNDLE_PROPRIETARY: ${{ inputs.bundle_proprietary == true && '1' || '0' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -49,7 +50,7 @@ jobs:
       - name: Build ISO in a Debian trixie container
         run: |
           docker run --rm --privileged \
-            -e TVARA_VERSION -e TVARA_BUNDLE_PROPRIETARY_BROWSERS \
+            -e TVARA_VERSION -e TVARA_BUNDLE_PROPRIETARY \
             -v "$PWD":/work -w /work \
             debian:trixie bash -euo pipefail -c '
               apt-get update
@@ -83,3 +84,11 @@ jobs:
             SHA256SUMS
           compression-level: 0
           retention-days: 7
+
+  smoke-test:
+    name: Boot test
+    needs: build
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/smoke-test.yml

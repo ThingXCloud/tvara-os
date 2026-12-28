@@ -19,4 +19,4 @@
 build.log
 SHA256SUMS
 /config/includes.chroot/etc/tvara-release
-/config/includes.chroot/etc/tvara/bundle-proprietary-browsers
+/config/includes.chroot/etc/tvara/bundle-proprietary

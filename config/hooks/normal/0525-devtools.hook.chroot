@@ -1,0 +1,112 @@
+#!/bin/sh
+# Developer toolchains that Debian does not ship (or ships too old):
+# .NET SDKs, PowerShell, Node.js LTS and TypeScript. All open source.
+set -e
+
+export DEBIAN_FRONTEND=noninteractive
+KEYRINGS=/usr/share/keyrings
+ARCH=$(dpkg --print-architecture)
+DOTNET_CHANNELS="8.0 9.0 10.0 11.0"
+NODE_MAJOR="$(cat /etc/tvara/node-major 2>/dev/null || echo 24)"
+
+fetch() {
+  curl -fsSL --retry 3 --proto '=https' --tlsv1.2 "$1"
+}
+
+# --- Microsoft package repository (dotnet, powershell) ----------------------
+tmp=$(mktemp)
+fetch https://packages.microsoft.com/keys/microsoft.asc | gpg --dearmor > "$tmp"
+fetch https://packages.microsoft.com/keys/microsoft-2025.asc 2>/dev/null | gpg --dearmor >> "$tmp" || true
+install -m 0644 "$tmp" "$KEYRINGS/microsoft.gpg"
+rm -f "$tmp"
+cat > /etc/apt/sources.list.d/microsoft-prod.sources <<EOF
+Types: deb
+URIs: https://packages.microsoft.com/debian/13/prod
+Suites: trixie
+Components: main
+Architectures: $ARCH
+Signed-By: $KEYRINGS/microsoft.gpg
+EOF
+
+# --- Node.js LTS from NodeSource ---------------------------------------------
+fetch https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key > "$KEYRINGS/nodesource.asc"
+cat > /etc/apt/sources.list.d/nodesource.sources <<EOF
+Types: deb
+URIs: https://deb.nodesource.com/node_${NODE_MAJOR}.x
+Suites: nodistro
+Components: main
+Architectures: $ARCH
+Signed-By: $KEYRINGS/nodesource.asc
+EOF
+
+if ! apt-get update; then
+  echo "W: Microsoft or NodeSource repository failed to load; retrying without microsoft-prod" >&2
+  rm -f /etc/apt/sources.list.d/microsoft-prod.sources
+  apt-get update
+fi
+
+apt-get install -y --no-install-recommends nodejs
+npm install -g --no-fund --no-audit typescript
+
+# --- .NET SDKs: apt where Microsoft publishes a package, otherwise the
+# official dotnet-install script into the same location. ----------------------
+apt_sdks=""
+script_channels=""
+for v in $DOTNET_CHANNELS; do
+  if apt-cache show "dotnet-sdk-$v" >/dev/null 2>&1; then
+    apt_sdks="$apt_sdks dotnet-sdk-$v"
+  else
+    script_channels="$script_channels $v"
+  fi
+done
+echo "I: .NET SDKs from apt:${apt_sdks:- none}; from dotnet-install:${script_channels:- none}"
+if [ -n "$apt_sdks" ]; then
+  # shellcheck disable=SC2086
+  apt-get install -y --no-install-recommends $apt_sdks
+fi
+if [ -n "$script_channels" ]; then
+  apt-get install -y --no-install-recommends libicu76 libssl3t64 zlib1g ca-certificates
+  fetch https://dot.net/v1/dotnet-install.sh > /tmp/dotnet-install.sh
+  for v in $script_channels; do
+    bash /tmp/dotnet-install.sh --channel "$v" --install-dir /usr/share/dotnet --no-path
+  done
+  rm -f /tmp/dotnet-install.sh
+  [ -e /usr/bin/dotnet ] || ln -s /usr/share/dotnet/dotnet /usr/bin/dotnet
+fi
+
+cat > /etc/profile.d/tvara-dotnet.sh <<'EOF'
+export DOTNET_ROOT=/usr/share/dotnet
+export DOTNET_CLI_TELEMETRY_OPTOUT=1
+export DOTNET_NOLOGO=1
+EOF
+export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_ROOT=/usr/share/dotnet
+
+# --- PowerShell ---------------------------------------------------------------
+if apt-cache show powershell >/dev/null 2>&1; then
+  apt-get install -y --no-install-recommends powershell
+else
+  echo "I: no powershell apt package for this release; installing as a .NET tool"
+  dotnet tool install PowerShell --tool-path /usr/local/share/dotnet-tools
+  ln -sf /usr/local/share/dotnet-tools/pwsh /usr/local/bin/pwsh
+fi
+
+# --- Docker: start on demand instead of at boot (keeps boot fast) -------------
+if [ -f /usr/lib/systemd/system/docker.service ] || [ -f /lib/systemd/system/docker.service ]; then
+  systemctl disable docker.service containerd.service 2>/dev/null || true
+  systemctl enable docker.socket 2>/dev/null || true
+fi
+
+# --- Verify -------------------------------------------------------------------
+sdks=$(dotnet --list-sdks)
+echo "$sdks"
+for v in $DOTNET_CHANNELS; do
+  echo "$sdks" | grep -q "^${v%%.*}\." || {
+    echo "E: .NET SDK $v is missing" >&2
+    exit 1
+  }
+done
+# shellcheck disable=SC2016
+echo "I: node $(node --version), tsc $(tsc --version), pwsh $(pwsh -NoLogo -NoProfile -Command '$PSVersionTable.PSVersion.ToString()')"
+
+rm -rf /root/.dotnet /root/.npm /root/.nuget /tmp/NuGetScratch* 2>/dev/null || true
+apt-get clean

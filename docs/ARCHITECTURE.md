@@ -51,23 +51,38 @@ NVIDIA limitations, by design of the proprietary driver:
 
 The archive area `non-free` is enabled for the NVIDIA driver.
 
-## Browsers
+## Applications and toolchains
 
-| Browser | How it ships | Updates |
+| Software | How it ships | Updates |
 |---|---|---|
-| Firefox Developer Edition | In the ISO, from Mozilla's APT repo | apt |
-| Brave | In the ISO, from Brave's APT repo | apt |
-| Google Chrome | Downloaded from Google on first boot of the installed system | apt (Google repo) |
-| Microsoft Edge | Downloaded from Microsoft on first boot of the installed system | apt (Microsoft repo) |
+| Firefox Developer Edition, Brave | In the ISO, from the vendors' APT repos | apt |
+| .NET SDK 8, 9, 10, 11 | In the ISO, from Microsoft's APT repo where a package exists, otherwise the official `dotnet-install` script | apt, or re-run of the script |
+| PowerShell | In the ISO (Microsoft APT package, or .NET tool fallback) | apt / `dotnet tool update` |
+| Node.js LTS + TypeScript | In the ISO, NodeSource APT repo + global npm package | apt / npm |
+| Python, Vim, FileZilla, Git, Docker, Podman, build tools | In the ISO, from Debian | apt |
+| Google Chrome, Microsoft Edge, Visual Studio Code | Downloaded from the vendor on first boot of the installed system | apt (vendor repo) |
+| PyCharm | Downloaded from JetBrains on first boot into `/opt/pycharm` (checksum verified) | Re-run `/usr/lib/tvara/install-apps pycharm`, or use JetBrains Toolbox |
 
-Chrome and Edge are proprietary and their licence terms restrict
-redistribution, so the default build does not place them in the ISO. The
-`tvara-browsers-firstboot.service` unit installs them once the installed
-system is online. `TVARA_BUNDLE_PROPRIETARY_BROWSERS=1` bundles them instead;
-use it only for private images or after confirming redistribution rights.
+Chrome, Edge, VS Code and PyCharm are proprietary and their licence terms
+restrict redistribution, so the default build does not place them in the ISO.
+`tvara-firstboot-apps.service` installs them once the installed system is
+online. `TVARA_BUNDLE_PROPRIETARY=1` (or the `bundle_proprietary` workflow
+input) bundles them instead; use it only for private images or after
+confirming redistribution rights.
+
+.NET 9 is a short-term-support release; check its support status before
+relying on it. Docker is socket-activated so it does not slow boot.
 
 Vendor signing keys are fetched over HTTPS at build time and are not yet
 pinned by fingerprint; that is a hardening item.
+
+## Testing
+
+`tools/smoke-test.py` (workflow `smoke-test.yml`, run after every ISO build)
+boots the ISO in QEMU on the CI runner, logs in over the serial console and
+checks the desktop, branding, toolchains and the first-boot install path.
+It cannot cover real GPUs, Wi-Fi/Bluetooth hardware, Secure Boot or the
+Calamares install flow; those need a physical machine.
 
 ## Fast-boot measures
 

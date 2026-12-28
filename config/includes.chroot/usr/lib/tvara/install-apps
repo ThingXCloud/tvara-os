@@ -1,0 +1,176 @@
+#!/bin/sh
+# Install third-party applications from their vendors' official sources, so
+# they keep receiving updates.
+#
+# Usage: install-apps [--wait-online] <app>...
+#   apps: firefox-dev brave chrome edge vscode pycharm
+#
+# Used at image build time (hook 0520) and by tvara-firstboot-apps.service.
+set -eu
+
+KEYRINGS=/usr/share/keyrings
+SOURCES=/etc/apt/sources.list.d
+ARCH=$(dpkg --print-architecture)
+export DEBIAN_FRONTEND=noninteractive
+
+log() {
+  echo "install-apps: $*" >&2
+}
+
+fetch() {
+  curl -fsSL --retry 3 --proto '=https' --tlsv1.2 "$1"
+}
+
+# write_source <name> <uri> <suite> <components> <keyring-file>
+write_source() {
+  cat > "$SOURCES/$1.sources" <<EOF
+Types: deb
+URIs: $2
+Suites: $3
+Components: $4
+Architectures: $ARCH
+Signed-By: $5
+EOF
+}
+
+# Microsoft signs older repositories with one key and newer ones with
+# another; keep both in a single binary keyring.
+microsoft_keyring() {
+  [ -s "$KEYRINGS/microsoft.gpg" ] && return 0
+  tmp=$(mktemp)
+  fetch https://packages.microsoft.com/keys/microsoft.asc | gpg --dearmor > "$tmp"
+  fetch https://packages.microsoft.com/keys/microsoft-2025.asc 2>/dev/null | gpg --dearmor >> "$tmp" || true
+  install -m 0644 "$tmp" "$KEYRINGS/microsoft.gpg"
+  rm -f "$tmp"
+}
+
+wait_online() {
+  i=0
+  while [ "$i" -lt 60 ]; do
+    if fetch https://deb.debian.org/debian/dists/trixie/Release >/dev/null 2>&1; then
+      return 0
+    fi
+    i=$((i + 1))
+    sleep 10
+  done
+  log "no network after 10 minutes"
+  return 1
+}
+
+install_pycharm() {
+  case "$ARCH" in
+    amd64) key=linux ;;
+    arm64) key=linuxARM64 ;;
+    *) log "PyCharm: unsupported architecture $ARCH, skipping"; return 0 ;;
+  esac
+  meta=$(fetch "https://data.services.jetbrains.com/products/releases?code=PCP&latest=true&type=release")
+  url=$(printf '%s' "$meta" | jq -r ".PCP[0].downloads.$key.link")
+  sum_url=$(printf '%s' "$meta" | jq -r ".PCP[0].downloads.$key.checksumLink")
+  version=$(printf '%s' "$meta" | jq -r ".PCP[0].version")
+  case "$url" in
+    https://download.jetbrains.com/*|https://download-cdn.jetbrains.com/*) ;;
+    *) log "PyCharm: unexpected download URL '$url'"; return 1 ;;
+  esac
+  tmp=$(mktemp -d)
+  fetch "$url" > "$tmp/pycharm.tar.gz"
+  expected=$(fetch "$sum_url" | cut -d' ' -f1)
+  echo "$expected  $tmp/pycharm.tar.gz" | sha256sum -c - >/dev/null
+  rm -rf /opt/pycharm
+  mkdir -p /opt/pycharm
+  tar -xzf "$tmp/pycharm.tar.gz" -C /opt/pycharm --strip-components=1
+  rm -rf "$tmp"
+  launcher=/opt/pycharm/bin/pycharm
+  [ -x "$launcher" ] || launcher=/opt/pycharm/bin/pycharm.sh
+  ln -sf "$launcher" /usr/local/bin/pycharm
+  cat > /usr/share/applications/pycharm.desktop <<EOF
+[Desktop Entry]
+Type=Application
+Name=PyCharm
+Comment=Python IDE by JetBrains
+Exec=$launcher %f
+Icon=/opt/pycharm/bin/pycharm.svg
+Categories=Development;IDE;
+StartupWMClass=jetbrains-pycharm
+Terminal=false
+EOF
+  log "PyCharm $version installed in /opt/pycharm"
+}
+
+if [ "${1:-}" = "--wait-online" ]; then
+  shift
+  wait_online
+fi
+
+pkgs=""
+extra=""
+for app in "$@"; do
+  case "$app" in
+    firefox-dev)
+      fetch https://packages.mozilla.org/apt/repo-signing-key.gpg > "$KEYRINGS/packages.mozilla.org.asc"
+      write_source mozilla https://packages.mozilla.org/apt mozilla main "$KEYRINGS/packages.mozilla.org.asc"
+      # No origin-wide pin: Mozilla's repo also carries firefox-esr, and a
+      # high pin would force a downgrade of Debian's firefox-esr.
+      rm -f /etc/apt/preferences.d/mozilla
+      pkgs="$pkgs firefox-devedition"
+      ;;
+    brave)
+      fetch https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg > "$KEYRINGS/brave-browser-archive-keyring.gpg"
+      write_source brave-browser https://brave-browser-apt-release.s3.brave.com stable main "$KEYRINGS/brave-browser-archive-keyring.gpg"
+      pkgs="$pkgs brave-browser"
+      ;;
+    chrome)
+      if [ "$ARCH" != amd64 ]; then
+        log "Google Chrome is amd64 only, skipping"
+        continue
+      fi
+      fetch https://dl.google.com/linux/linux_signing_key.pub > "$KEYRINGS/google-linux.asc"
+      write_source tvara-google-chrome https://dl.google.com/linux/chrome/deb stable main "$KEYRINGS/google-linux.asc"
+      pkgs="$pkgs google-chrome-stable"
+      ;;
+    edge)
+      if [ "$ARCH" != amd64 ]; then
+        log "Microsoft Edge is amd64 only, skipping"
+        continue
+      fi
+      microsoft_keyring
+      write_source tvara-microsoft-edge https://packages.microsoft.com/repos/edge stable main "$KEYRINGS/microsoft.gpg"
+      pkgs="$pkgs microsoft-edge-stable"
+      ;;
+    vscode)
+      microsoft_keyring
+      write_source tvara-vscode https://packages.microsoft.com/repos/code stable main "$KEYRINGS/microsoft.gpg"
+      echo "code code/add-microsoft-repo boolean true" | debconf-set-selections
+      pkgs="$pkgs code"
+      ;;
+    pycharm)
+      extra="$extra pycharm"
+      ;;
+    *)
+      log "unknown app '$app'"
+      exit 2
+      ;;
+  esac
+done
+
+if [ -n "$pkgs" ]; then
+  apt-get -o DPkg::Lock::Timeout=600 update
+  # shellcheck disable=SC2086
+  apt-get -o DPkg::Lock::Timeout=600 install -y --no-install-recommends $pkgs
+fi
+
+# Chrome, Edge and VS Code register their own APT source on install. Drop
+# ours when theirs is present, so no repository is configured twice.
+drop_if_vendor_source() {
+  if ls "$SOURCES"/"$1"*.list "$SOURCES"/"$1"*.sources >/dev/null 2>&1; then
+    rm -f "$SOURCES/tvara-$1.sources"
+  fi
+}
+drop_if_vendor_source google-chrome
+drop_if_vendor_source microsoft-edge
+drop_if_vendor_source vscode
+
+for app in $extra; do
+  case "$app" in
+    pycharm) install_pycharm ;;
+  esac
+done

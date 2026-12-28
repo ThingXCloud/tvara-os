@@ -24,7 +24,7 @@ jobs:
         run: |
           shellcheck --shell=sh build.sh auto/config tools/check-packages.sh \
             config/hooks/normal/*.hook.chroot \
-            config/includes.chroot/usr/lib/tvara/install-browsers
+            config/includes.chroot/usr/lib/tvara/install-apps
 
       - name: actionlint
         run: |

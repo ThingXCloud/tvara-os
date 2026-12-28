@@ -1,0 +1,27 @@
+#!/bin/sh
+# Third-party desktop applications.
+#
+# Open-source apps (Firefox Developer Edition, Brave) go into the image.
+#
+# Google Chrome, Microsoft Edge, Visual Studio Code and PyCharm are
+# proprietary and their licence terms restrict redistribution, so by default
+# they are NOT placed in the ISO. A first-boot service downloads them from
+# the vendor onto the installed system instead. Building with
+# TVARA_BUNDLE_PROPRIETARY=1 puts them in the ISO; only do that if you have
+# confirmed you may redistribute them.
+set -e
+
+chmod +x /usr/lib/tvara/install-apps
+mkdir -p /etc/tvara
+
+/usr/lib/tvara/install-apps firefox-dev brave
+
+if [ -f /etc/tvara/bundle-proprietary ]; then
+  /usr/lib/tvara/install-apps chrome edge vscode pycharm
+  rm -f /etc/tvara/firstboot-apps
+else
+  touch /etc/tvara/firstboot-apps
+  systemctl enable tvara-firstboot-apps.service
+fi
+
+apt-get clean

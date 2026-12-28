@@ -25,7 +25,9 @@ Published by **THINGXCLOUD TECHNOLOGIES Ltd** · <https://thingx.cloud>
 
 - **GPU drivers:** AMD and Intel (Mesa), NVIDIA (proprietary 550 series via DKMS), plus CPU microcode and Wi-Fi, Bluetooth and audio firmware.
 - **Browsers:** Firefox Developer Edition and Brave in the ISO. Google Chrome and Microsoft Edge install automatically on first boot of the installed system.
-- **Dev tools:** Git, build tools, Podman, Distrobox, Flatpak.
+- **Languages and runtimes:** .NET SDK 8, 9, 10 and 11, PowerShell, Node.js LTS with TypeScript, Python 3.
+- **Editors and IDEs:** Vim in the ISO. Visual Studio Code and PyCharm install automatically on first boot.
+- **Dev tools:** Git, GitHub CLI, build tools, Docker, Podman, Distrobox, Flatpak, FileZilla, database clients.
 
 Details and known limitations (Secure Boot with NVIDIA, very new GPUs) are in `docs/ARCHITECTURE.md`.
 
@@ -54,7 +56,8 @@ Measure boot time inside the VM with `systemd-analyze` and `systemd-analyze blam
 | Workflow | Trigger | What it does |
 |---|---|---|
 | `ci.yml` | Every push to `main` and every pull request | ShellCheck, actionlint, checks that every listed package exists on trixie, and that `lb config` generates |
-| `build-iso.yml` | Manual run, weekly schedule | Builds the ISO and uploads it with `SHA256SUMS` as a workflow artifact |
+| `build-iso.yml` | Manual run, weekly schedule | Builds the ISO, uploads it with `SHA256SUMS`, then boot-tests it |
+| `smoke-test.yml` | After every ISO build, or manually with a run ID | Boots the ISO in a VM and checks desktop, branding, toolchains and installers |
 | `release.yml` | Tag push, e.g. `git tag v0.1.0 && git push --tags` | Builds the ISO and publishes a GitHub Release (ISOs over 2 GiB are split into parts) |
 
 ## Repository layout

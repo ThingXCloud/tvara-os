@@ -30,6 +30,9 @@ os.makedirs(WORK, exist_ok=True)
 KVM = os.access("/dev/kvm", os.R_OK | os.W_OK)
 ACCEL = ["-accel", "kvm", "-cpu", "host"] if KVM else ["-accel", "tcg", "-cpu", "max"]
 SLOW = 1 if KVM else 6  # timeouts multiplier without hardware virtualisation
+with open("/proc/meminfo") as _f:
+    _total_mb = int(_f.readline().split()[1]) // 1024
+VM_RAM_MB = max(3072, min(6144, _total_mb - 2500))
 LIVE_USER, LIVE_PASS = "tvara", "live"
 
 results = []  # (name, ok, detail, required)
@@ -47,7 +50,7 @@ def start_qemu(tag, extra):
     for f in (mon, ser, pid):
         if os.path.exists(f):
             os.remove(f)
-    cmd = ["qemu-system-x86_64", *ACCEL, "-m", "4096", "-smp", "2", "-machine", "q35",
+    cmd = ["qemu-system-x86_64", *ACCEL, "-m", str(VM_RAM_MB), "-smp", "2", "-machine", "q35",
            "-cdrom", ISO, "-vga", "std", "-display", "none",
            "-nic", "user,model=virtio-net-pci",
            "-serial", f"unix:{ser},server,nowait",
@@ -80,6 +83,15 @@ def screenshot(mon, name):
     path = os.path.join(OUT, name)
     hmp(mon, f"screendump {path} -f png")
     return os.path.exists(path) and os.path.getsize(path) > 0
+
+
+def ocr(name):
+    """Text visible in a screenshot, so the log shows what was on screen."""
+    path = os.path.join(OUT, name)
+    if not os.path.exists(path) or not shutil.which("tesseract"):
+        return ""
+    r = subprocess.run(["tesseract", path, "-", "--psm", "11"], capture_output=True, text=True)
+    return " / ".join(line.strip() for line in r.stdout.splitlines() if len(line.strip()) > 2)[:600]
 
 
 class Serial:
@@ -140,7 +152,8 @@ def phase_uefi():
         hmp(mon, "sendkey ret")
         time.sleep(170 * SLOW)
         ok = screenshot(mon, "2-uefi-desktop.png")
-        record("UEFI boot: screenshots captured", ok, "see 1-uefi-boot-menu.png and 2-uefi-desktop.png", required=False)
+        record("UEFI boot menu (text seen on screen)", ok, ocr("1-uefi-boot-menu.png") or "(no text recognised)", required=False)
+        record("UEFI boot result (text seen on screen)", ok, ocr("2-uefi-desktop.png") or "(no text recognised)", required=False)
     finally:
         stop_qemu(pid)
 
@@ -162,15 +175,27 @@ def phase_checks():
         if got is None:
             screenshot(mon, "3-checks-failed-boot.png")
             return
-        ser.send(LIVE_USER + "\n")
-        ser.read_until(r"[Pp]assword: ", 30 * SLOW)
-        ser.send(LIVE_PASS + "\n")
-        time.sleep(5)
-        ser.send("stty -echo; export LC_ALL=C; sudo dmesg -n 1\n")
-        time.sleep(2)
-        code, out = ser.run("id -un")
+        # The serial console may auto-login, ask for a user, or ask for a
+        # password; react to whatever it shows until there is a shell prompt.
+        ser.buf = got[-200:] + ser.buf
+        logged_in = False
+        for _ in range(12):
+            seen = ser.read_until(r"(login: (?!.*automatic login)|[Pp]assword: |[$#] )$", 15 * SLOW)
+            if seen is None:
+                ser.send("\n")
+                continue
+            if seen.rstrip().endswith(("$", "#")):
+                logged_in = True
+                break
+            ser.send((LIVE_PASS if "assword" in seen[-12:] else LIVE_USER) + "\n")
+        if logged_in:
+            ser.send("stty -echo; export LC_ALL=C; sudo dmesg -n 1\n")
+            time.sleep(3)
+        code, out = ser.run("id -un") if logged_in else (None, "no shell prompt on the serial console")
         record("Live user can log in", code == 0 and LIVE_USER in out, out)
         if code != 0:
+            screenshot(mon, "3-checks-no-login.png")
+            record("Screen at failure (text seen)", False, ocr("3-checks-no-login.png"), required=False)
             return
 
         code, out = ser.run("grep -E '^(NAME|PRETTY_NAME|ID)=' /etc/os-release")
@@ -205,8 +230,34 @@ def phase_checks():
             code, out = ser.run(f"command -v {binary}")
             record(label, code == 0, out, required=required)
 
-        code, out = ser.run("systemctl is-enabled tvara-browsers-firstboot.service")
-        record("Chrome/Edge first-boot installer enabled", "enabled" in out, out, required=False)
+        code, out = ser.run("bash -lc 'dotnet --list-sdks' | cut -d' ' -f1 | tr '\\n' ' '")
+        majors = {v.split(".")[0] for v in out.split()}
+        record(".NET SDKs 8, 9, 10 and 11 installed", {"8", "9", "10", "11"} <= majors, out)
+
+        for cmd, label in (
+                ("node --version", "Node.js installed"),
+                ("tsc --version", "TypeScript installed"),
+                ("pwsh -NoLogo -NoProfile -Command '$PSVersionTable.PSVersion.ToString()'", "PowerShell installed"),
+                ("python --version", "Python installed"),
+                ("vim --version | head -1", "Vim installed"),
+                ("command -v filezilla", "FileZilla installed"),
+                ("git --version && docker --version && podman --version", "Git, Docker and Podman installed")):
+            code, out = ser.run(cmd, timeout=90)
+            record(label, code == 0, out.replace("\n", " | "))
+
+        code, out = ser.run("systemctl is-enabled tvara-firstboot-apps.service")
+        record("First-boot installer (Chrome, Edge, VS Code, PyCharm) enabled", "enabled" in out, out, required=False)
+
+        # Exercise the first-boot install path inside the live session.
+        code, out = ser.run("sudo /usr/lib/tvara/install-apps vscode chrome edge >/tmp/apps.log 2>&1; echo rc=$?; "
+                            "tail -n 3 /tmp/apps.log; command -v code google-chrome-stable microsoft-edge-stable", timeout=1200)
+        record("First-boot install path works (VS Code, Chrome, Edge)",
+               all(b in out for b in ("/code", "google-chrome-stable", "microsoft-edge-stable")),
+               out.replace("\n", " | "), required=False)
+
+        code, out = ser.run("curl -fsSL 'https://data.services.jetbrains.com/products/releases?code=PCP&latest=true&type=release' "
+                            "| jq -r '.PCP[0] | .version + \" \" + .downloads.linux.link'", timeout=60)
+        record("PyCharm download resolves", "https://download" in out, out, required=False)
 
         code, out = ser.run("sudo dkms status")
         record("NVIDIA kernel module built for this kernel", "installed" in out and "nvidia" in out, out.replace("\n", " | "))
@@ -222,7 +273,8 @@ def phase_checks():
         record("Network works", "online" in out, out, required=False)
 
         time.sleep(5)
-        screenshot(mon, "3-desktop.png")
+        ok = screenshot(mon, "3-desktop.png")
+        record("Desktop screenshot (text seen on screen)", ok, ocr("3-desktop.png") or "(no text recognised)", required=False)
     finally:
         stop_qemu(pid)
 
@@ -249,6 +301,12 @@ try:
     phase_uefi()
 finally:
     write_report()
+    failed_required = [r for r in results if not r[1] and r[3]]
+    log_path = os.path.join(OUT, "serial.log")
+    if failed_required and os.path.exists(log_path):
+        print("----- last 80 lines of the serial console -----", flush=True)
+        with open(log_path, errors="replace") as f:
+            print("".join(f.readlines()[-80:]), flush=True)
     shutil.rmtree(WORK, ignore_errors=True)
 
 failed = [r for r in results if not r[1] and r[3]]
