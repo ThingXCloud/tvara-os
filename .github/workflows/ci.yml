@@ -18,7 +18,7 @@ jobs:
     name: Lint scripts and workflows
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: ShellCheck
         run: |
@@ -40,7 +40,7 @@ jobs:
     name: Package lists resolve on Debian trixie
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Dry-run install of every listed package
         run: |
           docker run --rm -v "$PWD":/work:ro -w /work debian:trixie \
@@ -50,7 +50,7 @@ jobs:
     name: live-build config generates
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: lb config
         run: |
           docker run --rm -v "$PWD":/work -w /work debian:trixie sh -euc '
